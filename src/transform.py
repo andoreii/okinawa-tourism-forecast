@@ -21,7 +21,6 @@ COUNTRY_JP = {
     "その他": "other", "外国人総数": "foreign_total",
 }
 
-# jnto uses slightly different names
 JNTO_JP = {
     "韓国": "korea", "中国": "china", "台湾": "taiwan", "香港": "hong_kong",
     "タイ": "thailand", "シンガポール": "singapore", "マレーシア": "malaysia",
@@ -37,7 +36,6 @@ HOLIDAY_CODES = {
 
 
 def norm(v):
-    # half-width katakana, full-width digits, stray spaces/newlines all over these sheets
     if v is None:
         return ""
     return re.sub(r"\s+", "", unicodedata.normalize("NFKC", str(v)))
@@ -52,7 +50,6 @@ def sheet_rows(ws):
 
 
 def find_month_row(rows, start=0):
-    # first row labelled 月間 (monthly), the rest of the table is ytd / yoy stuff
     for i in range(start, len(rows)):
         if any(norm(c) == "月間" for c in rows[i]):
             return i
@@ -63,7 +60,6 @@ def parse_table1(rows):
     i = find_month_row(rows)
     nums = [c for c in rows[i] if is_num(c)]
     total, domestic, foreign = nums[0], nums[1], nums[2]
-    # each number rounded to 100 separately so allow a bit of slack
     assert abs(total - domestic - foreign) <= 200, (total, domestic, foreign)
     return {"domestic": domestic, "foreign_total": foreign}
 
@@ -113,7 +109,6 @@ def parse_okinawa():
         wb = openpyxl.load_workbook(p, read_only=True, data_only=True)
         for k, v in parse_table1(sheet_rows(wb["月報第１表"])).items():
             recs.append((ym, k, v, prelim, p.name))
-        # prelim reports don't have the country table
         if "月報第３表" in wb.sheetnames:
             for k, v in parse_table3(sheet_rows(wb["月報第３表"])).items():
                 if k != "foreign_total":
@@ -121,7 +116,6 @@ def parse_okinawa():
 
     df = pd.DataFrame(recs, columns=["month", "country", "arrivals", "is_prelim", "source_file"])
     df["month"] = pd.to_datetime(df["month"])
-    # foreign_total shows up in both tables, keep one
     df = df.drop_duplicates(["month", "country"], keep="first")
     return df
 
@@ -153,7 +147,6 @@ def parse_jnto():
 
 
 def parse_besttrack():
-    # rsmc best track format, header lines start with 66666, data lines are fixed-ish width
     recs = []
     storm = None
     with open(RAW / "jma" / "bst_all.txt", encoding="ascii", errors="ignore") as f:
@@ -173,7 +166,7 @@ def parse_besttrack():
             lat = int(parts[3]) / 10
             lon = int(parts[4]) / 10
             pressure = int(parts[5])
-            wind = int(parts[6]) if len(parts) > 6 else 0  # knots, missing for weak systems
+            wind = int(parts[6]) if len(parts) > 6 else 0
             recs.append((f"{year}-{ts[2:4]}-{ts[4:6]} {ts[6:8]}:00", storm, grade, lat, lon, pressure, wind))
     df = pd.DataFrame(recs, columns=["ts", "storm_id", "grade", "lat", "lon", "pressure", "wind_kt"])
     df["ts"] = pd.to_datetime(df["ts"])

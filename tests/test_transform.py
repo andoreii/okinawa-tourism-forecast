@@ -15,10 +15,9 @@ def test_fiscal_year_from_filename():
     assert fiscal_year("h23d-nyuuiki.xlsx") == 2011
     assert fiscal_year("r7d-nyuuiki.xlsx") == 2025
     assert fiscal_year("r6d-nyuuiki2.xlsx") == 2024
-    assert fiscal_year("r7-nyuuiki.xlsx") is None  # calendar year file, not fiscal
+    assert fiscal_year("r7-nyuuiki.xlsx") is None
 
 
-# cut-down copies of the real sheet layouts
 TABLE1 = [
     ["第１表　入域観光客数", None, None, None, None],
     ["期間", None, "国内", "外国", "空路計"],

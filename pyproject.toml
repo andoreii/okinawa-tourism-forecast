@@ -26,9 +26,8 @@ dev = [
 ]
 
 [tool.uv]
-# mac wheel needs brew libomp, build without openmp instead
 no-binary-package = ["lightgbm"]
 config-settings-package = { lightgbm = { "cmake.define.USE_OPENMP" = "OFF" } }
 
 [tool.pytest.ini_options]
-pythonpath = ["src"]
+pythonpath = ["src", "scripts"]

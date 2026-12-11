@@ -9,8 +9,8 @@ import streamlit as st
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "src"))
-from features import DB, load_monthly  # noqa: E402
-from train import apply_fx_move, recursive_forecast  # noqa: E402
+from features import DB, load_monthly
+from train import apply_fx_move, recursive_forecast
 
 st.set_page_config(page_title="okinawa-tourism-forecast", layout="wide")
 
@@ -76,7 +76,6 @@ with tab_trend:
         fig.update_xaxes(title=None, tickmode="array", tickvals=list(range(1, 13)),
                          ticktext=["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
                          range=[0.5, 12.5])
-        # yoy % for the two latest picked years, month by month
         if len(sel) >= 2:
             a, b = sorted(sel)[-1], sorted(sel)[-2]
             w = d.pivot(index="m", columns="year", values="arrivals")
@@ -90,7 +89,6 @@ with tab_trend:
         year = v2.selectbox("year", years)
         d = df[df["country"].isin(picked) & (df["month"].dt.year == year)]
         fig = px.line(d, x="month", y="arrivals", color="country", log_y=log_y, markers=True)
-        # one tick per month, jan-dec even if the year is incomplete
         fig.update_xaxes(title=None, dtick="M1", tickformat="%b",
                          range=[f"{year - 1}-12-17", f"{year}-12-15"])
     st.plotly_chart(fig, width="stretch")

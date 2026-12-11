@@ -1,4 +1,3 @@
--- final month x country table. covid window = border closure / heavy restriction period
 create or replace table monthly as
 select a.month::date as month,
        a.country,

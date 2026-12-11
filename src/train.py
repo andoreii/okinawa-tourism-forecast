@@ -10,18 +10,18 @@ import pandas as pd
 from statsmodels.tsa.statespace.sarimax import SARIMAX
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from features import FEATURES, add_features, load_monthly, model_frame  # noqa: E402
+from features import FEATURES, add_features, load_monthly, model_frame
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
+import matplotlib.pyplot as plt
 
 ROOT = Path(__file__).resolve().parent.parent
 PROC = ROOT / "data" / "processed"
 MODELS = ROOT / "models"
 REPORTS = ROOT / "reports"
 
-TEST_START = "2023-01-01"  # mape during covid is meaningless (near-zero foreign arrivals)
-SARIMA_REFIT_EVERY = 6  # months. in between we just re-filter with fixed params
+TEST_START = "2023-01-01"
+SARIMA_REFIT_EVERY = 6
 
 LGB_PARAMS = dict(
     objective="regression", learning_rate=0.03, n_estimators=600, num_leaves=15,
@@ -49,7 +49,6 @@ def cv_lgb(df):
 
 
 def cv_naive(df):
-    # seasonal naive: same month last year
     out = df[df["month"] >= TEST_START][["month", "country", "lag_12"]].copy()
     out["pred"] = np.expm1(out["lag_12"])
     out["model"] = "seasonal_naive"
@@ -84,7 +83,6 @@ def cv_sarima(df):
 def metrics(preds, actual):
     d = preds.merge(actual, on=["month", "country"])
     d["abs_err"] = (d["pred"] - d["arrivals"]).abs()
-    # tiny series (france, indonesia) round to 0 some months, ape undefined there. wape still counts them
     d["ape"] = (d["abs_err"] / d["arrivals"]).where(d["arrivals"] > 0)
     rows = []
     for window, start in [("2023+", "2023-01-01"), ("2024+", "2024-01-01")]:
@@ -109,7 +107,6 @@ def metrics(preds, actual):
 
 
 def future_rows(hist, start, horizon, raw):
-    # exog for months we haven't seen arrivals for. fx: actual if known, else hold the last value
     months = pd.date_range(start, periods=horizon, freq="MS")
     fx = raw[raw["jpy_per_unit"].notna()][["month", "country", "jpy_per_unit"]]
     clim = raw.groupby(raw["month"].dt.month)[["temp_mean", "precip_mm", "typhoon_count", "typhoon_hours"]].mean()
@@ -124,7 +121,6 @@ def future_rows(hist, start, horizon, raw):
                 r["jpy_per_unit"] = fx_c.get(m, fx_c.iloc[-1])
             else:
                 r["jpy_per_unit"] = np.nan
-            # jnto: actual if out, else same month last year scaled by recent yoy
             if m in jn.index and pd.notna(jn.get(m)):
                 r["jnto_arrivals"] = jn[m]
             elif jn.notna().sum() > 24:
@@ -138,7 +134,7 @@ def future_rows(hist, start, horizon, raw):
             for col in ["temp_mean", "precip_mm", "typhoon_count", "typhoon_hours"]:
                 v = known_weather[col].iloc[0] if len(known_weather) and pd.notna(known_weather[col].iloc[0]) else clim.loc[m.month, col]
                 r[col] = v
-            r["holiday_days"] = h["holiday_days"]  # replaced below with the real calendar
+            r["holiday_days"] = h["holiday_days"]
             rows.append(r)
     return pd.DataFrame(rows)
 
@@ -159,11 +155,9 @@ def holiday_counts(months, countries):
 
 
 def recursive_forecast(model, raw, horizon=12):
-    # roll forward one month at a time, feeding predictions back in as lags
     raw = raw[raw["country"] != "foreign_total"].copy()
     hist = raw.copy()
     last_month = {c: g["month"].max() for c, g in hist.groupby("country")}
-    # countries end at different months (prelim months only have domestic), start from the earliest
     out = []
     start = min(last_month.values()) + pd.DateOffset(months=1)
     end = start + pd.DateOffset(months=horizon - 1)
@@ -172,7 +166,6 @@ def recursive_forecast(model, raw, horizon=12):
     fut = future_rows(hist, start, horizon, raw)
     fut["holiday_days"] = [hcounts[(m, c)] for m, c in zip(fut["month"], fut["country"])]
     fut["jp_holiday_days"] = [jpcounts[m] for m in fut["month"]]
-    # drop future rows that are actually observed (domestic has a couple of extra prelim months)
     fut = fut[[m > last_month[c] for m, c in zip(fut["month"], fut["country"])]]
 
     work = pd.concat([hist, fut], ignore_index=True)
@@ -190,10 +183,6 @@ def recursive_forecast(model, raw, horizon=12):
 
 
 def fx_elasticity(raw):
-    # pooled yoy regression, log arrivals change on log fx change, country fixed effects.
-    # covid + reopening years dropped, the yoy numbers there are all reopening noise.
-    # used for the app's what-if slider since the tree model's fx response is confounded
-    # with the 2022-23 reopening (yen weakened ~20% at the same time arrivals exploded)
     import statsmodels.formula.api as smf
     d = raw[~raw["country"].isin(["domestic", "foreign_total"])].sort_values(["country", "month"]).copy()
     g = d.groupby("country")
@@ -205,7 +194,6 @@ def fx_elasticity(raw):
 
 
 def apply_fx_move(fc, move_pct, elasticity):
-    # fx enters with a lag so leave the first forecast month alone
     out = fc.copy()
     first = out["month"].min()
     hit = (out["country"] != "domestic") & (out["month"] > first)
