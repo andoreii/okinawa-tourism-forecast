@@ -53,10 +53,22 @@ with st.sidebar:
 tab_trend, tab_fc, tab_model = st.tabs(["trends", "forecast", "model"])
 
 with tab_trend:
-    d = df[df["country"].isin(picked) & (df["month"].dt.year >= start)]
-    fig = px.line(d, x="month", y="arrivals", color="country", log_y=log_y)
-    fig.add_vrect(x0="2020-04-01", x1="2022-12-01", fillcolor="grey", opacity=0.15, line_width=0,
-                  annotation_text="covid", annotation_position="top left")
+    v1, v2 = st.columns([1, 3])
+    view = v1.radio("view", ["all years", "single year"], horizontal=True)
+    if view == "all years":
+        d = df[df["country"].isin(picked) & (df["month"].dt.year >= start)]
+        fig = px.line(d, x="month", y="arrivals", color="country", log_y=log_y)
+        fig.add_vrect(x0="2020-04-01", x1="2022-12-01", fillcolor="grey", opacity=0.15, line_width=0,
+                      annotation_text="covid", annotation_position="top left")
+        fig.update_xaxes(title=None)
+    else:
+        years = sorted(df["month"].dt.year.unique(), reverse=True)
+        year = v2.selectbox("year", years)
+        d = df[df["country"].isin(picked) & (df["month"].dt.year == year)]
+        fig = px.line(d, x="month", y="arrivals", color="country", log_y=log_y, markers=True)
+        # one tick per month, jan-dec even if the year is incomplete
+        fig.update_xaxes(title=None, dtick="M1", tickformat="%b",
+                         range=[f"{year - 1}-12-17", f"{year}-12-15"])
     st.plotly_chart(fig, width="stretch")
 
     prelim = df[df["is_prelim"]]["month"].unique()
