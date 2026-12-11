@@ -17,7 +17,6 @@ def fake_monthly(n=30, countries=("taiwan", "korea")):
                 "typhoon_count": 0, "typhoon_max_wind_kt": 0, "typhoon_hours": 0, "typhoon_flag": 0,
                 "holiday_days": 1, "jp_holiday_days": 1, "covid": 0,
             })
-    # foreign_total should get dropped
     rows.append({**rows[0], "country": "foreign_total"})
     return pd.DataFrame(rows)
 
@@ -38,7 +37,6 @@ def test_lags_dont_cross_countries():
 
 
 def test_no_leakage_from_current_month():
-    # changing month t's arrivals / fx / weather must not move any feature at month t
     raw = fake_monthly()
     target = pd.Timestamp("2019-06-01")
     before = add_features(raw)

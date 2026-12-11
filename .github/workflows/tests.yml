@@ -11,6 +11,6 @@ jobs:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
       - run: uv python install 3.12
-      # tests don't touch lightgbm and building it from source is slow
       - run: uv sync --no-install-package lightgbm
       - run: uv run pytest -q
+      - run: uv run python scripts/comment_ratchet.py

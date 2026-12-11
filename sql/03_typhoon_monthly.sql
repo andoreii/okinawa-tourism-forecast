@@ -1,4 +1,3 @@
--- storm track points within 300km of naha (26.21N 127.68E). grade >= 3 = tropical storm or stronger
 create or replace table typhoon_points as
 select *,
        2 * 6371 * asin(sqrt(
@@ -18,7 +17,6 @@ near as (
     select date_trunc('month', ts) as month,
            count(distinct storm_id) as n_storms,
            max(wind_kt) as max_wind_kt,
-           -- 6-hourly points, so this is roughly storm-hours / 6
            count(*) as n_points
     from typhoon_points where dist_km <= 300
     group by 1

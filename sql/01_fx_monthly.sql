@@ -1,10 +1,9 @@
--- daily H.10 rates -> monthly avg JPY per 1 unit of each origin currency
 create or replace table fx_daily as
 select observation_date as day, 'DEX' || split_part(split_part(filename, 'DEX', 2), '.', 1) as series,
        try_cast(value as double) as rate
 from read_csv('{{raw}}/fred/DEX*.csv', filename = true, header = true,
               columns = {'observation_date': 'DATE', 'value': 'VARCHAR'})
-where try_cast(value as double) is not null;  -- holidays are blank
+where try_cast(value as double) is not null;
 
 create or replace table fx_monthly_series as
 select date_trunc('month', day) as month, series, avg(rate) as rate
@@ -24,13 +23,11 @@ select month,
        DEXJPUS / DEXSIUS as jpy_sgd,
        DEXJPUS / DEXMAUS as jpy_myr,
        DEXJPUS / DEXCAUS as jpy_cad,
-       -- these three are quoted usd per unit, so multiply
        DEXJPUS * DEXUSUK as jpy_gbp,
        DEXJPUS * DEXUSEU as jpy_eur,
        DEXJPUS * DEXUSAL as jpy_aud
 from w;
 
--- long form keyed by country. indonesia + other have no clean series, fall back to usd
 create or replace table fx_country as
 with m as (
     select * from (values
