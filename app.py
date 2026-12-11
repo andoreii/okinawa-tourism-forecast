@@ -54,13 +54,37 @@ tab_trend, tab_fc, tab_model = st.tabs(["trends", "forecast", "model"])
 
 with tab_trend:
     v1, v2 = st.columns([1, 3])
-    view = v1.radio("view", ["all years", "single year"], horizontal=True)
+    view = v1.radio("view", ["all years", "single year", "compare years"], horizontal=True)
     if view == "all years":
         d = df[df["country"].isin(picked) & (df["month"].dt.year >= start)]
         fig = px.line(d, x="month", y="arrivals", color="country", log_y=log_y)
         fig.add_vrect(x0="2020-04-01", x1="2022-12-01", fillcolor="grey", opacity=0.15, line_width=0,
                       annotation_text="covid", annotation_position="top left")
         fig.update_xaxes(title=None)
+    elif view == "compare years":
+        cc1, cc2 = v2.columns([1, 2])
+        opts = [c for c in countries if c != "foreign_total"] + ["foreign_total"]
+        country_cmp = cc1.selectbox("country", opts, index=opts.index(picked[0]) if picked and picked[0] in opts else 0)
+        dc = df[df["country"] == country_cmp]
+        years = sorted(dc["month"].dt.year.unique(), reverse=True)
+        default = [y for y in [years[0], years[0] - 1, years[0] - 2, 2019] if y in years]
+        sel = cc2.multiselect("years", years, default=default)
+        d = dc[dc["month"].dt.year.isin(sel)].assign(
+            year=lambda x: x["month"].dt.year.astype(str), m=lambda x: x["month"].dt.month)
+        fig = px.line(d.sort_values(["year", "m"]), x="m", y="arrivals", color="year", log_y=log_y, markers=True,
+                      title=f"{country_cmp}: year over year")
+        fig.update_xaxes(title=None, tickmode="array", tickvals=list(range(1, 13)),
+                         ticktext=["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
+                         range=[0.5, 12.5])
+        # yoy % for the two latest picked years, month by month
+        if len(sel) >= 2:
+            a, b = sorted(sel)[-1], sorted(sel)[-2]
+            w = d.pivot(index="m", columns="year", values="arrivals")
+            yoy = (w[str(a)] / w[str(b)] - 1) * 100
+            both = w[[str(a), str(b)]].dropna()
+            tot = (both[str(a)].sum() / both[str(b)].sum() - 1) * 100 if len(both) else float("nan")
+            st.caption(f"{a} vs {b}, same months ({len(both)}): {tot:+.1f}%. by month: "
+                       + ", ".join(f"{fig.layout.xaxis.ticktext[m - 1]} {v:+.0f}%" for m, v in yoy.dropna().items()))
     else:
         years = sorted(df["month"].dt.year.unique(), reverse=True)
         year = v2.selectbox("year", years)
