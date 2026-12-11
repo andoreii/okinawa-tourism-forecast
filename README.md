@@ -5,6 +5,7 @@ Side project: forecasting monthly tourist arrivals to Okinawa by origin country,
 Pipeline is plain python + DuckDB + SQL files, then LightGBM vs SARIMA vs seasonal naive, plus a Streamlit dashboard.
 
 ![trends](reports/figures/app_trends.jpg)
+![single year](reports/figures/app_single_year.jpg)
 ![forecast](reports/figures/app_forecast.jpg)
 
 ## Data
