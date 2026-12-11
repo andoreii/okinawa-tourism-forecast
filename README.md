@@ -6,6 +6,7 @@ Pipeline is plain python + DuckDB + SQL files, then LightGBM vs SARIMA vs season
 
 ![trends](reports/figures/app_trends.jpg)
 ![single year](reports/figures/app_single_year.jpg)
+![compare years](reports/figures/app_compare_years.jpg)
 ![forecast](reports/figures/app_forecast.jpg)
 
 ## Data
@@ -80,15 +81,3 @@ Per country MAPE, 2024+ (full table in `reports/metrics_by_country.csv`):
 - **FX matters, moderately**: pooled YoY regression with country fixed effects, outside COVID/reopening: elasticity **0.58** (se 0.18, n=1472, p=0.001). So a 10% weaker yen goes with ~5.8% more arrivals. It's strongest for Korea (corr 0.48), Taiwan (0.35) and Hong Kong (0.33).
 - **Typhoons dent domestic arrivals a bit**: about -1.1% per 24h of a storm within 300km (pre-COVID, controlling for month and trend, p<0.001).
 - **In the model**, last month's arrivals and the 3-month rolling mean do most of the work. JNTO national arrivals is the top external feature. FX change, weather and holidays are small.
-
-## Known issues / TODO
-
-- **The FX what-if slider doesn't use LightGBM.** I tried that first. A +20% yen move gave Korea +175%, because the yen weakened ~20% during 2022-23, right as arrivals exploded after reopening, so the trees learned "weak yen = huge growth". Dropping the FX level feature (it's basically a time/country ID) helped, but it was still nonsense. The slider now applies the 0.58 elasticity to the base forecast, which is simple but at least defensible.
-- Seasonal naive beats LightGBM on domestic (4.7% vs 8.7% MAPE). A per-series model for domestic would probably do better. I tried a "seasonal naive + drift" feature and it didn't help, so I stopped tuning on the test window.
-- The 12-month forecast is recursive, so it carries recent momentum forward. Taiwan is +20-30% YoY in 2026, and the forecast keeps that going into 2027, which is probably too optimistic.
-- The prefecture publishes ~25 days after month end, so in real life lag_1 isn't available at forecast time. lag_2 would be more honest.
-- All prefecture numbers are rounded to 100, so France/Indonesia (~400-500/month) are mostly rounding noise and sometimes 0. MAPE skips the zero months.
-- Preliminary (速報) monthly reports have no country breakdown, so the latest 2 months only have domestic/foreign totals.
-- The best-track file only goes to 2026-08. Later months use climatology in the forecast.
-- LightGBM on macOS: the pip wheel needs Homebrew's libomp, so `pyproject.toml` builds it from source without OpenMP. Slower to install, works fine at this data size.
-- TODO: prediction intervals (quantile LightGBM), and a model of per-airline seat capacity, which probably explains a lot of the Korea/Taiwan swings.
