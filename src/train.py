@@ -108,8 +108,8 @@ def metrics(preds, actual):
     return overall, per_country, d
 
 
-def future_rows(hist, start, horizon, fx_mult, raw):
-    # exog for months we haven't seen arrivals for. fx: actual if known else last value, times fx_mult
+def future_rows(hist, start, horizon, raw):
+    # exog for months we haven't seen arrivals for. fx: actual if known, else hold the last value
     months = pd.date_range(start, periods=horizon, freq="MS")
     fx = raw[raw["jpy_per_unit"].notna()][["month", "country", "jpy_per_unit"]]
     clim = raw.groupby(raw["month"].dt.month)[["temp_mean", "precip_mm", "typhoon_count", "typhoon_hours"]].mean()
@@ -121,8 +121,7 @@ def future_rows(hist, start, horizon, fx_mult, raw):
         for m in months:
             r = {"month": m, "country": c, "arrivals": np.nan, "covid": 0, "is_prelim": False}
             if len(fx_c):
-                base = fx_c.get(m, fx_c.iloc[-1])
-                r["jpy_per_unit"] = base * fx_mult
+                r["jpy_per_unit"] = fx_c.get(m, fx_c.iloc[-1])
             else:
                 r["jpy_per_unit"] = np.nan
             # jnto: actual if out, else same month last year scaled by recent yoy
@@ -159,7 +158,7 @@ def holiday_counts(months, countries):
     return out, jp_counts
 
 
-def recursive_forecast(model, raw, horizon=12, fx_mult=1.0):
+def recursive_forecast(model, raw, horizon=12):
     # roll forward one month at a time, feeding predictions back in as lags
     raw = raw[raw["country"] != "foreign_total"].copy()
     hist = raw.copy()
@@ -170,7 +169,7 @@ def recursive_forecast(model, raw, horizon=12, fx_mult=1.0):
     end = start + pd.DateOffset(months=horizon - 1)
     months = pd.date_range(start, end, freq="MS")
     hcounts, jpcounts = holiday_counts(months, list(last_month))
-    fut = future_rows(hist, start, horizon, fx_mult, raw)
+    fut = future_rows(hist, start, horizon, raw)
     fut["holiday_days"] = [hcounts[(m, c)] for m, c in zip(fut["month"], fut["country"])]
     fut["jp_holiday_days"] = [jpcounts[m] for m in fut["month"]]
     # drop future rows that are actually observed (domestic has a couple of extra prelim months)
@@ -188,6 +187,30 @@ def recursive_forecast(model, raw, horizon=12, fx_mult=1.0):
             work.loc[idx, "arrivals"] = v
             out.append({"month": m, "country": c, "forecast": v})
     return pd.DataFrame(out)
+
+
+def fx_elasticity(raw):
+    # pooled yoy regression, log arrivals change on log fx change, country fixed effects.
+    # covid + reopening years dropped, the yoy numbers there are all reopening noise.
+    # used for the app's what-if slider since the tree model's fx response is confounded
+    # with the 2022-23 reopening (yen weakened ~20% at the same time arrivals exploded)
+    import statsmodels.formula.api as smf
+    d = raw[~raw["country"].isin(["domestic", "foreign_total"])].sort_values(["country", "month"]).copy()
+    g = d.groupby("country")
+    d["arr_yoy"] = np.log(d["arrivals"].where(d["arrivals"] > 0)) - np.log(g["arrivals"].shift(12).where(lambda s: s > 0))
+    d["fx_yoy"] = np.log(d["jpy_per_unit"]) - np.log(g["jpy_per_unit"].shift(12))
+    d = d[(d["month"] < "2020-01-01") | (d["month"] >= "2024-01-01")].dropna(subset=["arr_yoy", "fx_yoy"])
+    r = smf.ols("arr_yoy ~ fx_yoy + C(country)", data=d).fit()
+    return {"elasticity": r.params["fx_yoy"], "se": r.bse["fx_yoy"], "pvalue": r.pvalues["fx_yoy"], "n": int(r.nobs)}
+
+
+def apply_fx_move(fc, move_pct, elasticity):
+    # fx enters with a lag so leave the first forecast month alone
+    out = fc.copy()
+    first = out["month"].min()
+    hit = (out["country"] != "domestic") & (out["month"] > first)
+    out.loc[hit, "forecast"] *= (1 + move_pct / 100) ** elasticity
+    return out
 
 
 def shap_plot(model, df):
@@ -234,6 +257,10 @@ def main():
     imp = shap_plot(model, df)
     imp.to_csv(REPORTS / "shap_importance.csv", index=False)
     print(imp.head(10).to_string(index=False))
+
+    fx = fx_elasticity(raw)
+    pd.DataFrame([fx]).to_csv(REPORTS / "fx_elasticity.csv", index=False)
+    print("fx elasticity", fx)
 
     fc = recursive_forecast(model, raw, horizon=12)
     fc.to_csv(PROC / "forecast.csv", index=False)

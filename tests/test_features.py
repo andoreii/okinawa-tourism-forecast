@@ -57,3 +57,14 @@ def test_contiguous_check_catches_gap():
     raw = raw[~((raw["country"] == "taiwan") & (raw["month"] == "2018-05-01"))]
     with pytest.raises(ValueError):
         check_contiguous(add_features(raw))
+
+
+def test_fx_move_skips_first_month_and_domestic():
+    from train import apply_fx_move
+    fc = pd.DataFrame({
+        "month": pd.to_datetime(["2026-09-01", "2026-10-01", "2026-10-01"]),
+        "country": ["taiwan", "taiwan", "domestic"],
+        "forecast": [100.0, 100.0, 100.0],
+    })
+    out = apply_fx_move(fc, 10, 0.5)
+    assert out["forecast"].tolist() == pytest.approx([100.0, 100 * 1.1 ** 0.5, 100.0])

@@ -11,7 +11,7 @@ LAGS = [1, 2, 3, 6, 12]
 
 FEATURES = (
     [f"lag_{l}" for l in LAGS]
-    + ["roll3", "yoy_lag1", "fx_log_lag1", "fx_chg12_lag1", "jnto_log_lag1",
+    + ["roll3", "yoy_lag1", "fx_chg12_lag1", "jnto_log_lag1",
        "temp_lag1", "precip_lag1", "typhoon_count_lag1", "typhoon_hours_lag1",
        "month_num", "holiday_days", "jp_holiday_days", "covid", "covid_lag12", "country"]
 )
@@ -22,6 +22,8 @@ def load_monthly(db=DB):
     df = con.sql("select * from monthly").df()
     con.close()
     df["month"] = pd.to_datetime(df["month"])
+    # duckdb hands back nullable Int64 for jnto (has nulls), shap/numpy don't like it
+    df["jnto_arrivals"] = df["jnto_arrivals"].astype("float64")
     return df
 
 
@@ -38,6 +40,8 @@ def add_features(df):
     df["roll3"] = g["y"].transform(lambda s: s.shift(1).rolling(3).mean())
     df["yoy_lag1"] = g["y"].shift(1) - g["y"].shift(13)
 
+    # only the yoy change goes in the model. the raw level is basically a time/country id
+    # (krw ~0.1, usd ~150, yen weakest in 2024) and made the what-if slider extrapolate like crazy
     fx_log = np.log(df["jpy_per_unit"])
     df["fx_log_lag1"] = fx_log.groupby(df["country"]).shift(1)
     df["fx_chg12_lag1"] = df["fx_log_lag1"] - fx_log.groupby(df["country"]).shift(13)
